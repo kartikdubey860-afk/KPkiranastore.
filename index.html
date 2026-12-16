@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>K.P. Kirana Store - 15-20 मिनट में डिलीवरी</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background-color: #f4f6f9; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* थर्मल बिल प्रिंटर (58mm / 80mm) और सामान्य प्रिंटर के लिए प्रिंट स्टाइल */
+    @media print {
+      body * { visibility: hidden !important; }
+      #thermalPrintArea, #thermalPrintArea * { visibility: visible !important; }
+      #thermalPrintArea {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 58mm !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 4mm !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-family: 'Courier New', monospace !important;
+        font-size: 11px !important;
+        line-height: 1.35 !important;
+        box-shadow: none !important;
+      }
+      @page { margin: 0; size: auto; }
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-28">
+
+  <!-- टोस्ट नोटिफिकेशन -->
+  <div id="toastContainer" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-80 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- छुपा हुआ थर्मल बिल प्रिंट एरिया (सिर्फ प्रिंट करते समय दिखेगा) -->
+  <div id="thermalPrintArea" class="hidden"></div>
+
+  <!-- Blinkit-स्टाइल स्टिकी हेडर -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 pt-3 pb-2.5">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2.5">
+          <!-- दुकान के ⚡ आइकन पर 5 बार टैप करने से गुप्त एडमिन पैनल खुलता है -->
+          <div onclick="handleSecretLogoTap()" class="w-10 h-10 rounded-xl bg-amber-400 flex items-center justify-center text-xl font-black text-slate-900 shadow-sm cursor-pointer select-none" title="K.P. Kirana Store">⚡</div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md">15-20 मिनट में डिलीवरी</span>
+            </div>
+            <h1 id="headerStoreName" class="text-lg font-extrabold text-slate-900 leading-tight mt-0.5">K.P. Kirana Store</h1>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- कस्टमर के लिए लाइव डिलीवरी बॉय लोकेशन बटन -->
+          <button onclick="openTrackingModal()" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-2.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 shadow-sm">
+            <span>🛵</span>
+            <span>डिलीवरी लोकेशन</span>
+          </button>
+
+          <!-- गुप्त एडमिन स्विचर (सिर्फ ?admin=1 या 5-टैप + PIN से सक्रिय होने पर दिखेगा; ग्राहकों को कभी नहीं दिखेगा) -->
+          <div id="adminRoleSwitcher" class="hidden bg-slate-100 p-1 rounded-xl flex gap-1 text-xs font-bold border border-slate-200">
+            <button onclick="switchTab('customer')" id="tabCustomer" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white shadow-sm">🛒 स्टोर</button>
+            <button onclick="switchTab('owner')" id="tabOwner" class="px-2.5 py-1 rounded-lg text-slate-700 hover:bg-slate-200">👨‍💼 दुकान मालिक</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Blinkit सर्च बार -->
+      <div class="relative">
+        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+        <input type="text" id="searchInput" oninput="renderProducts()" placeholder='"आटा", "दूध", "सरसों तेल", "बिस्किट", "साबुन", "चाय" खोजें...' 
+          class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-medium" />
+      </div>
+    </div>
+
+    <!-- स्क्रॉल होने वाली कैटेगरी टैब्स -->
+    <div id="categoryBar" class="max-w-5xl mx-auto px-4 pb-2.5 flex gap-2 overflow-x-auto no-scrollbar"></div>
+  </header>
+
+  <!-- मुख्य ग्राहक स्टोर व्यू -->
+  <main id="customerView" class="max-w-5xl mx-auto px-3.5 pt-3.5">
+
+    <!-- डिलीवरी बॉय लाइव लोकेशन बैनर -->
+    <div onclick="openTrackingModal()" class="bg-blue-600 text-white rounded-2xl p-3 mb-3 shadow-sm flex items-center justify-between cursor-pointer hover:bg-blue-700 transition">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">🛵</div>
+        <div>
+          <div class="text-xs font-extrabold flex items-center gap-1.5">
+            <span>डिलीवरी बॉय की लाइव लोकेशन</span>
+            <span class="inline-block w-2 h-2 rounded-full bg-lime-300 animate-ping"></span>
+          </div>
+          <p id="bannerDeliveryStatus" class="text-[11px] text-blue-100 mt-0.5">डिलीवरी बॉय की मौजूदा लोकेशन देखने के लिए टैप करें →</p>
+        </div>
+      </div>
+      <span class="text-xs font-extrabold bg-white text-blue-700 px-2.5 py-1 rounded-lg shrink-0">लाइव मैप</span>
+    </div>
+
+    <!-- ऑफर बैनर -->
+    <div class="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 rounded-2xl p-3.5 mb-4 text-white shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-[10px] font-extrabold uppercase tracking-wider bg-amber-400 text-slate-900 px-2 py-0.5 rounded">सुपर सेवर ऑफर</span>
+        <h2 class="text-base font-extrabold mt-1">₹299 से ऊपर के ऑर्डर पर FREE डिलीवरी!</h2>
+        <p class="text-xs text-emerald-100 mt-0.5">💵 Cash on Delivery (COD) और 📲 UPI ऑनलाइन पेमेंट दोनों उपलब्ध</p>
+      </div>
+      <div class="text-4xl shrink-0">🛍️</div>
+    </div>
+
+    <!-- सेक्शन हेडर -->
+    <div class="flex items-center justify-between mb-2.5 px-0.5">
+      <h3 id="currentCatTitle" class="text-sm font-extrabold text-slate-900">सभी किराना सामान</h3>
+      <span id="itemCountBadge" class="text-xs font-semibold text-slate-500"></span>
+    </div>
+
+    <!-- Blinkit 2-कॉलम मोबाइल प्रोडक्ट ग्रिड -->
+    <div id="productGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 mb-6"></div>
+
+  </main>
+
+  <!-- गुप्त दुकान मालिक एडमिन पैनल (सिर्फ दुकान मालिक के लिए - PIN: @75#) -->
+  <section id="ownerView" class="hidden max-w-5xl mx-auto px-4 pt-4">
+    <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 mb-4 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div>
+        <strong>🔒 दुकान मालिक कंट्रोल पैनल:</strong> यहाँ से आप बिल प्रिंटर से सीधा रसीद प्रिंट कर सकते हैं, डिलीवरी बॉय की लाइव लोकेशन अपडेट कर सकते हैं, सामान जोड़/हटा सकते हैं, रेट, PIN और UPI/COD बदल सकते हैं।
+      </div>
+      <button onclick="lockAdminMode()" class="shrink-0 bg-amber-900 text-white font-bold px-3 py-1.5 rounded-lg text-xs">लॉक करें</button>
+    </div>
+
+    <!-- 0. बिल प्रिंटर व काउंटर रसीद प्रिंट सेक्शन (Bluetooth / USB / Wi-Fi Thermal Bill Printer) -->
+    <div class="bg-white rounded-2xl shadow-sm border-2 border-purple-200 p-4 mb-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-sm font-extrabold text-purple-950">🖨️ दुकान बिल प्रिंटर (Thermal Bill Printer) कनेक्ट व प्रिंट</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Bluetooth / USB / Wi-Fi थर्मल बिल प्रिंटर (58mm/80mm) से सीधा बिल निकालें या हाल के ऑर्डर की रसीद प्रिंट करें।</p>
+        </div>
+        <div class="flex gap-2 shrink-0">
+          <button type="button" onclick="connectBluetoothPrinter()" class="bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold px-3 py-2 rounded-xl shadow-sm">
+            📶 Bluetooth प्रिंटर जोड़ें
+          </button>
+          <button type="button" onclick="printTestReceipt()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold px-3 py-2 rounded-xl shadow-sm">
+            🧾 टेस्ट बिल प्रिंट
+          </button>
+        </div>
+      </div>
+
+      <div id="printerConnectionStatus" class="text-xs bg-purple-50 text-purple-900 px-3 py-2 rounded-xl mb-3 font-semibold">
+        प्रिंटर स्थिति: मोबाइल/कंप्यूटर के सभी Bluetooth, USB व Wi-Fi प्रिंटर से प्रिंट के लिए तैयार ✅
+      </div>
+
+      <!-- WhatsApp से आए किसी ऑर्डर मैसेज को पेस्ट करके तुरंत बिल प्रिंट करें -->
+      <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+        <label class="block text-xs font-extrabold text-slate-700">📋 WhatsApp पर आए ऑर्डर का बिल प्रिंट करें (मैसेज यहाँ पेस्ट करें या नीचे Saved Orders से चुनें):</label>
+        <textarea id="pasteOrderForPrint" rows="3" placeholder="WhatsApp से ग्राहक का ऑर्डर मैसेज कॉपी करके यहाँ पेस्ट करें और 'बिल प्रिंट करें' दबाएं..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"></textarea>
+        <div class="flex gap-2">
+          <button type="button" onclick="printPastedOrderBill()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold py-2.5 rounded-xl shadow-sm">
+            🖨️ पेस्ट किए गए ऑर्डर का बिल प्रिंट करें
+          </button>
+        </div>
+      </div>
+
+      <!-- हाल के सेव किए गए ऑर्डर की लिस्ट (1-क्लिक बिल प्रिंट) -->
+      <div class="mt-3">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-extrabold text-slate-700">🕒 हाल के ऑर्डर (1-क्लिक बिल प्रिंट)</span>
+          <button type="button" onclick="clearSavedOrders()" class="text-[11px] text-red-600 font-bold hover:underline">लिस्ट साफ करें</button>
+        </div>
+        <div id="savedOrdersList" class="divide-y divide-slate-100 max-h-48 overflow-y-auto border border-slate-200 rounded-xl bg-white px-3"></div>
+      </div>
+    </div>
+
+    <!-- 1. डिलीवरी बॉय की लाइव लोकेशन अपडेट -->
+    <div class="bg-white rounded-2xl shadow-sm border-2 border-blue-200 p-4 mb-4">
+      <h3 class="text-sm font-extrabold text-blue-950 mb-1">🛵 डिलीवरी बॉय की लाइव लोकेशन अपडेट करें</h3>
+      <p class="text-[11px] text-slate-500 mb-3">डिलीवरी बॉय के निकलने पर नीचे बटन दबाकर लाइव GPS लोकेशन सेट करें—यह ऐप के अंदर कस्टमर और आपको दोनों को दिखेगी।</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
+        <input type="text" id="adminRiderName" placeholder="डिलीवरी बॉय का नाम (जैसे: राजू)" class="px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        <input type="tel" id="adminRiderPhone" maxlength="10" placeholder="डिलीवरी बॉय का मोबाइल नंबर" class="px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        <select id="adminDeliveryStage" class="px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-white">
+          <option value="ऑर्डर पैक हो रहा है 📦">ऑर्डर पैक हो रहा है 📦</option>
+          <option value="डिलीवरी बॉय रास्ते में है 🛵">डिलीवरी बॉय रास्ते में है 🛵</option>
+          <option value="आपके घर के पास पहुँच गया है 📍">आपके घर के पास पहुँच गया है 📍</option>
+          <option value="ऑर्डर डिलीवर हो गया ✅">ऑर्डर डिलीवर हो गया ✅</option>
+        </select>
+        <button type="button" onclick="captureRiderGpsLocation()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold px-3 py-2.5 rounded-xl flex items-center justify-center gap-1.5 shadow-sm">
+          <span>📍 डिलीवरी बॉय की अभी की GPS लोकेशन लें</span>
+        </button>
+      </div>
+      <div id="adminRiderLocationPreview" class="text-xs bg-blue-50 text-blue-900 px-3 py-2 rounded-xl mb-3 font-semibold">
+        अभी कोई लाइव GPS लोकेशन सेट नहीं है।
+      </div>
+      <button onclick="saveRiderLocationInfo()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl w-full">
+        ✅ डिलीवरी बॉय की लोकेशन व स्टेटस सेव करें
+      </button>
+    </div>
+
+    <!-- 2. दुकान, WhatsApp, COD, UPI और नया एडमिन PIN सेटिंग्स -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-900 mb-3">⚙️ दुकान, WhatsApp, UPI/COD और गुप्त PIN सेटिंग्स</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">दुकान का नाम</label>
+          <input type="text" id="adminStoreName" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">WhatsApp ऑर्डर नंबर (10 अंक)</label>
+          <input type="tel" id="adminWhatsapp" maxlength="10" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">आपकी UPI ID (GPay / PhonePe / Paytm)</label>
+          <input type="text" id="adminUpiId" placeholder="जैसे: 7505656482@ybl" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">UPI पर दिखने वाला नाम</label>
+          <input type="text" id="adminUpiName" placeholder="K.P. Kirana Store" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">दुकान का पता (बिल रसीद पर छपेगा)</label>
+          <input type="text" id="adminStoreAddress" placeholder="जैसे: मेन मार्केट, सिरसागंज" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-amber-800 mb-1">🔑 दुकान मालिक एडमिन PIN (अभी: @75#)</label>
+          <input type="text" id="adminNewPin" placeholder="नया गुप्त PIN लिखें" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 text-sm font-bold" />
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 mb-3 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs font-bold">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" id="adminEnableCod" class="w-4 h-4 accent-emerald-600" />
+          <span>💵 कैश ऑन डिलीवरी (Cash on Delivery) चालू रखें</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" id="adminEnableUpi" class="w-4 h-4 accent-emerald-600" />
+          <span>📲 UPI ऑनलाइन पेमेंट चालू रखें</span>
+        </label>
+      </div>
+      <button onclick="saveStoreSettings()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl w-full">
+        सेटिंग्स व नया PIN सेव करें
+      </button>
+    </div>
+
+    <!-- 3. नया सामान जोड़ें -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-900 mb-3">➕ स्टोर में नया सामान जोड़ें</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
+        <input type="text" id="newItemName" placeholder="सामान का नाम (जैसे: अमूल मक्खन) *" class="px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" />
+        <input type="text" id="newItemWeight" placeholder="मात्रा/वजन (जैसे: 500 g या 1 L)" class="px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" />
+        <input type="number" id="newItemMrp" placeholder="MRP रेट ₹ (जैसे: 280)" class="px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" />
+        <input type="number" id="newItemPrice" placeholder="बेचने का रेट ₹ (जैसे: 255) *" class="px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" />
+        <select id="newItemCategory" class="px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white">
+          <option value="आटा, चावल व दाल">आटा, चावल व दाल</option>
+          <option value="तेल, घी व मसाले">तेल, घी व मसाले</option>
+          <option value="डेयरी, ब्रेड व अंडे">डेयरी, ब्रेड व अंडे</option>
+          <option value="चीनी, चाय व नमक">चीनी, चाय व नमक</option>
+          <option value="बिस्किट, नमकीन व नूडल्स">बिस्किट, नमकीन व नूडल्स</option>
+          <option value="कोल्ड ड्रिंक व जूस">कोल्ड ड्रिंक व जूस</option>
+          <option value="नहाने व पर्सनल केयर">नहाने व पर्सनल केयर</option>
+          <option value="सर्फ व घर की सफाई">सर्फ व घर की सफाई</option>
+          <option value="पूजा व सूखे मेवे">पूजा व सूखे मेवे</option>
+        </select>
+        <div class="flex gap-2">
+          <input type="text" id="newItemIcon" placeholder="इमोजी" value="📦" class="w-20 text-center px-2 py-2.5 rounded-xl border border-slate-200 text-lg" />
+          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar text-lg">
+            <button type="button" onclick="setEmoji('🌾')" class="p-1.5 bg-slate-100 rounded-lg">🌾</button>
+            <button type="button" onclick="setEmoji('🌻')" class="p-1.5 bg-slate-100 rounded-lg">🌻</button>
+            <button type="button" onclick="setEmoji('🥛')" class="p-1.5 bg-slate-100 rounded-lg">🥛</button>
+            <button type="button" onclick="setEmoji('🍪')" class="p-1.5 bg-slate-100 rounded-lg">🍪</button>
+            <button type="button" onclick="setEmoji('🧼')" class="p-1.5 bg-slate-100 rounded-lg">🧼</button>
+            <button type="button" onclick="setEmoji('🥤')" class="p-1.5 bg-slate-100 rounded-lg">🥤</button>
+          </div>
+        </div>
+      </div>
+      <button onclick="addNewProduct()" class="bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold px-4 py-3 rounded-xl w-full shadow">
+        ✅ स्टोर में नया सामान जोड़ें
+      </button>
+    </div>
+
+    <!-- 4. सभी ग्राहकों के लिए अपडेटेड फाइल सेव करें -->
+    <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 mb-4">
+      <h4 class="text-xs font-extrabold text-blue-950 mb-1">🌐 सभी ग्राहकों के QR कोड पर नए रेट/सामान/PIN/लोकेशन दिखाएं</h4>
+      <p class="text-[11px] text-blue-800 mb-2.5">बदलाव करने के बाद नीचे दबाकर अपडेटेड <code>index.html</code> डाउनलोड करें और GitHub पर अपलोड कर दें ताकि हर ग्राहक को नए रेट व डिलीवरी बॉय की लोकेशन दिखे:</p>
+      <button onclick="exportUpdatedHtmlFile()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl w-full shadow-sm">
+        📥 अपडेटेड index.html डाउनलोड करें
+      </button>
+    </div>
+
+    <!-- 5. सामान और रेट मैनेजर -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+      <div class="flex items-center justify-between mb-3 gap-2">
+        <h3 class="text-sm font-extrabold text-slate-900">📋 सामान व रेट मैनेजर (<span id="adminTotalCount">0</span>)</h3>
+        <input type="text" id="adminSearchInput" oninput="renderAdminProducts()" placeholder="आइटम खोजें..." class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs w-36 sm:w-48" />
+      </div>
+      <div id="adminProductList" class="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto"></div>
+    </div>
+  </section>
+
+  <!-- ऐप के अंदर डिलीवरी बॉय की लाइव लोकेशन मोडल -->
+  <div id="trackingModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🛵 डिलीवरी बॉय की लाइव लोकेशन</h3>
+          <p class="text-[11px] text-emerald-700 font-bold">K.P. Kirana Store • सुपरफास्ट होम डिलीवरी</p>
+        </div>
+        <button onclick="closeTrackingModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center font-bold text-slate-700">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3.5">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5">
+          <div class="text-xs font-extrabold text-emerald-900">वर्तमान स्थिति:</div>
+          <div id="trackStageText" class="text-sm font-extrabold text-emerald-700 mt-0.5">ऑर्डर के लिए तैयार है 🛵</div>
+          <div id="trackUpdatedTime" class="text-[11px] text-slate-500 mt-1"></div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] text-slate-500 font-bold">डिलीवरी बॉय</div>
+            <div id="trackRiderName" class="text-sm font-extrabold text-slate-900">K.P. Kirana डिलीवरी बॉय</div>
+            <div id="trackRiderPhone" class="text-xs text-slate-600 font-semibold mt-0.5"></div>
+          </div>
+          <a id="trackCallBtn" href="tel:7505656482" class="bg-emerald-600 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-sm">
+            📞 कॉल करें
+          </a>
+        </div>
+
+        <!-- ऐप के अंदर लाइव मैप -->
+        <div class="rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+          <iframe id="trackMapIframe" class="w-full h-56 border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src=""></iframe>
+        </div>
+
+        <a id="trackGoogleMapsLink" href="#" target="_blank" class="block w-full text-center bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold py-3 rounded-xl shadow">
+          🗺️ Google Maps में पूरी लाइव लोकेशन खोलें
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- नीचे फ्लोटिंग ग्रीन कार्ट बार -->
+  <div id="floatingCartBar" class="hidden fixed bottom-3 left-3 right-3 z-40">
+    <div class="max-w-5xl mx-auto">
+      <button onclick="openCheckoutModal()" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] transition text-white rounded-2xl px-4 py-3 shadow-xl flex items-center justify-between">
+        <div class="flex items-center gap-3 text-left">
+          <div class="bg-emerald-800/70 px-2.5 py-1.5 rounded-xl text-xs font-extrabold">
+            <span id="barItemCount">0</span> आइटम
+          </div>
+          <div>
+            <div class="text-sm font-extrabold leading-tight">₹<span id="barTotalAmount">0</span> <span id="barSavingsBadge" class="text-[11px] font-semibold text-amber-200 ml-1"></span></div>
+            <div class="text-[11px] text-emerald-100">COD या UPI चुनें, लोकेशन दिखाएं और ऑर्डर करें</div>
+          </div>
+        </div>
+        <div class="font-extrabold text-sm flex items-center gap-1">
+          View Cart <span>▶</span>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- कस्टमर चेकआउट मोडल -->
+  <div id="checkoutModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center">
+    <div class="bg-slate-50 w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      
+      <div class="bg-white px-4 py-3.5 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">आपका कार्ट और ऑर्डर</h3>
+          <p class="text-[11px] text-emerald-700 font-bold">⚡ 15-20 मिनट में आपके दरवाज़े पर डिलीवरी</p>
+        </div>
+        <button onclick="closeCheckoutModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center font-bold text-slate-700">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4">
+        
+        <!-- फ्री डिलीवरी प्रोग्रेस बार -->
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3">
+          <p id="freeDeliveryText" class="text-xs font-bold text-emerald-900 mb-1.5"></p>
+          <div class="w-full h-2 bg-emerald-200 rounded-full overflow-hidden">
+            <div id="freeDeliveryProgress" class="h-full bg-emerald-600 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- चुने गए सामान की लिस्ट -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3">
+          <h4 class="text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-2">चुने गए आइटम</h4>
+          <div id="modalCartItems" class="divide-y divide-slate-100"></div>
+        </div>
+
+        <!-- बिल विवरण -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2 text-xs">
+          <h4 class="text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-1">बिल विवरण</h4>
+          <div class="flex justify-between text-slate-600">
+            <span>सामान का कुल मूल्य (MRP)</span>
+            <span id="billMrpTotal" class="line-through text-slate-400">₹0</span>
+          </div>
+          <div class="flex justify-between text-emerald-700 font-bold">
+            <span>आपकी कुल बचत</span>
+            <span id="billDiscountTotal">- ₹0</span>
+          </div>
+          <div class="flex justify-between text-slate-600">
+            <span>डिलीवरी चार्ज</span>
+            <span id="billDeliveryFee" class="font-bold">₹0</span>
+          </div>
+          <div class="border-t border-slate-200 pt-2 flex justify-between text-sm font-extrabold text-slate-900">
+            <span>कुल देय राशि (Grand Total)</span>
+            <span id="billGrandTotal">₹0</span>
+          </div>
+        </div>
+
+        <!-- पेमेंट का तरीका (Cash on Delivery + UPI) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-2.5">
+          <h4 class="text-xs font-extrabold text-slate-500 uppercase tracking-wider">💳 पेमेंट का तरीका चुनें</h4>
+          <div class="grid grid-cols-1 gap-2" id="paymentMethodsContainer">
+            <label id="codOptionLabel" class="flex items-center justify-between p-3 rounded-xl border-2 border-emerald-600 bg-emerald-50/50 cursor-pointer">
+              <div class="flex items-center gap-2.5">
+                <input type="radio" name="paymentMethod" value="COD" checked onchange="onPaymentMethodChange()" class="w-4 h-4 accent-emerald-600" />
+                <div>
+                  <div class="text-xs font-extrabold text-slate-900">💵 कैश ऑन डिलीवरी (Cash on Delivery)</div>
+                  <div class="text-[11px] text-slate-600">सामान घर पहुंचने पर नकद भुगतान करें</div>
+                </div>
+              </div>
+              <span class="text-[10px] font-extrabold bg-emerald-600 text-white px-2 py-0.5 rounded">COD ON</span>
+            </label>
+
+            <label id="upiOptionLabel" class="flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 bg-white cursor-pointer">
+              <div class="flex items-center gap-2.5">
+                <input type="radio" name="paymentMethod" value="UPI" onchange="onPaymentMethodChange()" class="w-4 h-4 accent-emerald-600" />
+                <div>
+                  <div class="text-xs font-extrabold text-slate-900">📲 UPI ऑनलाइन पेमेंट (GPay / PhonePe / Paytm)</div>
+                  <div class="text-[11px] text-slate-600">तुरंत UPI से ऑनलाइन भुगतान करें</div>
+                </div>
+              </div>
+              <span class="text-[10px] font-extrabold bg-blue-600 text-white px-2 py-0.5 rounded">UPI</span>
+            </label>
+          </div>
+
+          <div id="upiPayBox" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-600 font-semibold">दुकान की UPI ID:</span>
+              <div class="flex items-center gap-1.5">
+                <strong id="displayUpiId" class="text-slate-900 font-extrabold">7505656482@ybl</strong>
+                <button type="button" onclick="copyUpiId()" class="bg-white border border-slate-300 text-[10px] font-bold px-2 py-0.5 rounded hover:bg-slate-100">Copy</button>
+              </div>
+            </div>
+            <button type="button" onclick="openUpiAppNow()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs py-2.5 rounded-xl shadow-sm flex items-center justify-center gap-1.5">
+              <span>⚡ किसी भी UPI ऐप से ₹<span id="upiPayBtnAmount">0</span> पेमेंट करें</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- कस्टमर की लाइव GPS लोकेशन और पता -->
+        <div class="bg-white rounded-2xl border-2 border-emerald-200 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">📍 आपकी लाइव लोकेशन और पता</h4>
+            <button type="button" onclick="captureCustomerGps()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-sm">
+              <span>📍 मेरी लाइव लोकेशन दिखाएं</span>
+            </button>
+          </div>
+          
+          <div id="custLiveMapBox" class="hidden space-y-2">
+            <div class="text-[11px] bg-emerald-50 text-emerald-900 border border-emerald-200 px-3 py-2 rounded-xl font-bold">
+              ✅ आपकी लाइव GPS लोकेशन मिल गई है! नीचे मैप में आपका स्थान दिख रहा है और ऑर्डर के साथ दुकान मालिक व डिलीवरी बॉय को चला जाएगा:
+            </div>
+            <div class="rounded-xl overflow-hidden border border-slate-200">
+              <iframe id="custMapIframe" class="w-full h-36 border-0" loading="lazy" src=""></iframe>
+            </div>
+          </div>
+
+          <input type="text" id="custName" placeholder="आपका पूरा नाम *" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input type="tel" id="custPhone" maxlength="10" placeholder="10 अंकों का मोबाइल नंबर *" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <textarea id="custAddress" rows="2" placeholder="मकान नंबर, गली, मोहल्ला, पास की पहचान *" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+        </div>
+
+      </div>
+
+      <div class="bg-white p-3.5 border-t border-slate-200 shrink-0 space-y-2">
+        <button onclick="sendWhatsAppOrder()" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] transition text-white font-extrabold text-sm py-3.5 rounded-2xl shadow-lg flex items-center justify-center gap-2">
+          <span>📲 ऑर्डर करें (लाइव लोकेशन के साथ WhatsApp पर भेजें)</span>
+        </button>
+        <!-- दुकान मालिक लॉगिन होने पर सीधा बिल प्रिंट बटन भी दिखेगा -->
+        <button id="checkoutPrintBillBtn" onclick="printCurrentCartBill()" class="hidden w-full bg-purple-700 hover:bg-purple-800 text-white font-extrabold text-xs py-2.5 rounded-xl shadow flex items-center justify-center gap-1.5">
+          <span>🖨️ सीधा दुकान के बिल प्रिंटर से रसीद प्रिंट करें</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const DATA_VERSION = "kp_v10_printer";
+    if (localStorage.getItem("kp_data_version") !== DATA_VERSION) {
+      localStorage.removeItem("kp_store_products");
+      localStorage.removeItem("kp_admin_unlocked");
+      localStorage.setItem("kp_data_version", DATA_VERSION);
+    }
+
+    const DEFAULT_CONFIG = {
+      storeName: "K.P. Kirana Store",
+      storeAddress: "मेन मार्केट, सिरसागंज",
+      whatsappNumber: "7505656482",
+      upiId: "7505656482@ybl",
+      upiName: "K.P. Kirana Store",
+      adminPin: "@75#",
+      enableUpi: true,
+      enableCod: true,
+      riderName: "K.P. Kirana डिलीवरी बॉय",
+      riderPhone: "7505656482",
+      deliveryStage: "ऑर्डर के लिए तैयार है 🛵",
+      riderLat: 27.0583,
+      riderLng: 78.6865,
+      riderUpdatedAt: ""
+    };
+
+    const FREE_DELIVERY_MIN = 299;
+    const DELIVERY_CHARGE = 20;
+
+    // 100 रोजमर्रा के किराना सामान
+    const DEFAULT_PRODUCTS = [
+      { id: 1, name: "आशीर्वाद शुद्ध चक्की आटा", weight: "5 kg", mrp: 280, price: 245, category: "आटा, चावल व दाल", icon: "🌾" },
+      { id: 2, name: "आशीर्वाद शुद्ध चक्की आटा", weight: "10 kg", mrp: 540, price: 475, category: "आटा, चावल व दाल", icon: "🌾" },
+      { id: 3, name: "फॉर्च्यून चक्की फ्रेश आटा", weight: "5 kg", mrp: 265, price: 235, category: "आटा, चावल व दाल", icon: "🌾" },
+      { id: 4, name: "इंडिया गेट बासमती चावल", weight: "1 kg", mrp: 115, price: 95, category: "आटा, चावल व दाल", icon: "🍚" },
+      { id: 5, name: "इंडिया गेट बासमती चावल (पैक)", weight: "5 kg", mrp: 550, price: 460, category: "आटा, चावल व दाल", icon: "🍚" },
+      { id: 6, name: "दावत रोज़ाना बासमती चावल", weight: "1 kg", mrp: 105, price: 88, category: "आटा, चावल व दाल", icon: "🍚" },
+      { id: 7, name: "अरहर / तूर दाल (प्रीमियम)", weight: "1 kg", mrp: 180, price: 155, category: "आटा, चावल व दाल", icon: "🥣" },
+      { id: 8, name: "मूंग दाल धुली", weight: "1 kg", mrp: 150, price: 130, category: "आटा, चावल व दाल", icon: "🥗" },
+      { id: 9, name: "मूंग छिलका दाल", weight: "1 kg", mrp: 145, price: 125, category: "आटा, चावल व दाल", icon: "🥗" },
+      { id: 10, name: "चना दाल", weight: "1 kg", mrp: 105, price: 88, category: "आटा, चावल व दाल", icon: "🥘" },
+      { id: 11, name: "मसूर दाल (लाल)", weight: "1 kg", mrp: 120, price: 98, category: "आटा, चावल व दाल", icon: "🍲" },
+      { id: 12, name: "उड़द दाल धुली", weight: "1 kg", mrp: 165, price: 142, category: "आटा, चावल व दाल", icon: "🥣" },
+      { id: 13, name: "काबुली चना (छोले)", weight: "1 kg", mrp: 160, price: 138, category: "आटा, चावल व दाल", icon: "🫘" },
+      { id: 14, name: "राजमा चित्रा", weight: "1 kg", mrp: 170, price: 145, category: "आटा, चावल व दाल", icon: "🫘" },
+      { id: 15, name: "राजधानी बेसन", weight: "500 g", mrp: 65, price: 54, category: "आटा, चावल व दाल", icon: "🟡" },
+      { id: 16, name: "सूजी / रवा", weight: "500 g", mrp: 35, price: 28, category: "आटा, चावल व दाल", icon: "🥡" },
+      { id: 17, name: "मैदा", weight: "500 g", mrp: 32, price: 26, category: "आटा, चावल व दाल", icon: "🥡" },
+      { id: 18, name: "पोहा (चिवड़ा)", weight: "500 g", mrp: 45, price: 36, category: "आटा, चावल व दाल", icon: "🥣" },
+      { id: 19, name: "फॉर्च्यून कच्ची घानी सरसों तेल", weight: "1 L", mrp: 170, price: 145, category: "तेल, घी व मसाले", icon: "🌻" },
+      { id: 20, name: "फॉर्च्यून सरसों तेल जार", weight: "5 L", mrp: 820, price: 710, category: "तेल, घी व मसाले", icon: "🛢️" },
+      { id: 21, name: "फॉर्च्यून सनलाइट रिफाइंड तेल", weight: "1 L", mrp: 150, price: 128, category: "तेल, घी व मसाले", icon: "🌻" },
+      { id: 22, name: "सफोला गोल्ड रिफाइंड तेल", weight: "1 L", mrp: 185, price: 158, category: "तेल, घी व मसाले", icon: "💛" },
+      { id: 23, name: "अमूल शुद्ध देसी घी", weight: "500 ml", mrp: 340, price: 310, category: "तेल, घी व मसाले", icon: "🧈" },
+      { id: 24, name: "अमूल शुद्ध देसी घी", weight: "1 L", mrp: 660, price: 605, category: "तेल, घी व मसाले", icon: "🧈" },
+      { id: 25, name: "पतंजलि गाय का देसी घी", weight: "500 ml", mrp: 350, price: 320, category: "तेल, घी व मसाले", icon: "🐄" },
+      { id: 26, name: "एवरेस्ट हल्दी पाउडर", weight: "200 g", mrp: 68, price: 55, category: "तेल, घी व मसाले", icon: "🌶️" },
+      { id: 27, name: "एवरेस्ट तीखा लाल मिर्च पाउडर", weight: "200 g", mrp: 95, price: 78, category: "तेल, घी व मसाले", icon: "🌶️" },
+      { id: 28, name: "धनिया पाउडर", weight: "200 g", mrp: 60, price: 48, category: "तेल, घी व मसाले", icon: "🌿" },
+      { id: 29, name: "एमडीएच गरम मसाला", weight: "100 g", mrp: 92, price: 78, category: "तेल, घी व मसाले", icon: "🥘" },
+      { id: 30, name: "एमडीएच किचन किंग मसाला", weight: "100 g", mrp: 88, price: 74, category: "तेल, घी व मसाले", icon: "🍛" },
+      { id: 31, name: "एमडीएच छोले मसाला", weight: "100 g", mrp: 84, price: 70, category: "तेल, घी व मसाले", icon: "🍲" },
+      { id: 32, name: "साबुत जीरा", weight: "100 g", mrp: 65, price: 52, category: "तेल, घी व मसाले", icon: "🌱" },
+      { id: 33, name: "काली मिर्च साबुत", weight: "50 g", mrp: 55, price: 45, category: "तेल, घी व मसाले", icon: "⚫" },
+      { id: 34, name: "हरी इलायची", weight: "25 g", mrp: 85, price: 72, category: "तेल, घी व मसाले", icon: "🌿" },
+      { id: 35, name: "अदरक लहसुन पेस्ट", weight: "200 g", mrp: 45, price: 38, category: "तेल, घी व मसाले", icon: "🧄" },
+      { id: 36, name: "किसान फ्रेश टोमैटो केचप", weight: "950 g", mrp: 145, price: 118, category: "तेल, घी व मसाले", icon: "🍅" },
+      { id: 37, name: "अमूल ताज़ा टोंड दूध", weight: "500 ml", mrp: 28, price: 27, category: "डेयरी, ब्रेड व अंडे", icon: "🥛" },
+      { id: 38, name: "अमूल गोल्ड फुल क्रीम दूध", weight: "500 ml", mrp: 34, price: 33, category: "डेयरी, ब्रेड व अंडे", icon: "🥛" },
+      { id: 39, name: "अमूल मस्ती दही कप", weight: "400 g", mrp: 38, price: 35, category: "डेयरी, ब्रेड व अंडे", icon: "🥣" },
+      { id: 40, name: "अमूल बटर (मक्खन)", weight: "100 g", mrp: 60, price: 56, category: "डेयरी, ब्रेड व अंडे", icon: "🧈" },
+      { id: 41, name: "अमूल फ्रेश पनीर", weight: "200 g", mrp: 95, price: 88, category: "डेयरी, ब्रेड व अंडे", icon: "🧀" },
+      { id: 42, name: "अमूल चीज़ स्लाइस (5 पीस)", weight: "100 g", mrp: 85, price: 78, category: "डेयरी, ब्रेड व अंडे", icon: "🧀" },
+      { id: 43, name: "व्हाइट सैंडविच ब्रेड", weight: "400 g", mrp: 45, price: 40, category: "डेयरी, ब्रेड व अंडे", icon: "🍞" },
+      { id: 44, name: "ब्राउन आटा ब्रेड", weight: "400 g", mrp: 55, price: 48, category: "डेयरी, ब्रेड व अंडे", icon: "🍞" },
+      { id: 45, name: "ताज़ा फार्म अंडे (6 पीस)", weight: "6 पीस", mrp: 54, price: 46, category: "डेयरी, ब्रेड व अंडे", icon: "🥚" },
+      { id: 46, name: "अमूल छाछ / बटरमिल्क", weight: "500 ml", mrp: 20, price: 18, category: "डेयरी, ब्रेड व अंडे", icon: "🥤" },
+      { id: 47, name: "दानेदार सफेद चीनी", weight: "1 kg", mrp: 52, price: 44, category: "चीनी, चाय व नमक", icon: "🍬" },
+      { id: 48, name: "दानेदार सफेद चीनी (पैक)", weight: "5 kg", mrp: 250, price: 215, category: "चीनी, चाय व नमक", icon: "🍬" },
+      { id: 49, name: "देसी गुड़ (Jaggery)", weight: "1 kg", mrp: 65, price: 54, category: "चीनी, चाय व नमक", icon: "🟤" },
+      { id: 50, name: "टाटा आयोडीन नमक", weight: "1 kg", mrp: 30, price: 28, category: "चीनी, चाय व नमक", icon: "🧂" },
+      { id: 51, name: "सेंधा नमक (व्रत के लिए)", weight: "1 kg", mrp: 55, price: 44, category: "चीनी, चाय व नमक", icon: "🧂" },
+      { id: 52, name: "टाटा टी प्रीमियम चाय पत्ती", weight: "250 g", mrp: 140, price: 118, category: "चीनी, चाय व नमक", icon: "🍵" },
+      { id: 53, name: "रेड लेबल कड़क चाय पत्ती", weight: "250 g", mrp: 135, price: 115, category: "चीनी, चाय व नमक", icon: "🍵" },
+      { id: 54, name: "नेस्कैफे क्लासिक कॉफी", weight: "50 g", mrp: 165, price: 148, category: "चीनी, चाय व नमक", icon: "☕" },
+      { id: 55, name: "डाबर शुद्ध शहद", weight: "250 g", mrp: 135, price: 112, category: "चीनी, चाय व नमक", icon: "🍯" },
+      { id: 56, name: "बॉर्नविटा हेल्थ ड्रिंक", weight: "500 g", mrp: 245, price: 215, category: "चीनी, चाय व नमक", icon: "🍫" },
+      { id: 57, name: "मैगी 2-मिनट मसाला नूडल्स (4 पैक)", weight: "280 g", mrp: 60, price: 54, category: "बिस्किट, नमकीन व नूडल्स", icon: "🍜" },
+      { id: 58, name: "यिप्पी मैजिक मसाला नूडल्स (4 पैक)", weight: "240 g", mrp: 56, price: 48, category: "बिस्किट, नमकीन व नूडल्स", icon: "🍜" },
+      { id: 59, name: "पारले-जी गोल्ड बिस्किट फैमिली पैक", weight: "400 g", mrp: 50, price: 45, category: "बिस्किट, नमकीन व नूडल्स", icon: "🍪" },
+      { id: 60, name: "ब्रिटानिया गुड डे काजू बिस्किट", weight: "250 g", mrp: 50, price: 42, category: "बिस्किट, नमकीन व नूडल्स", icon: "🍪" },
+      { id: 61, name: "ब्रिटानिया मैरी गोल्ड बिस्किट", weight: "250 g", mrp: 40, price: 35, category: "बिस्किट, नमकीन व नूडल्स", icon: "🍪" },
+      { id: 62, name: "ओरियो चॉकलेट क्रीम बिस्किट", weight: "120 g", mrp: 35, price: 30, category: "बिस्किट, नमकीन व नूडल्स", icon: "🍩" },
+      { id: 63, name: "हल्दीराम आलू भुजिया", weight: "400 g", mrp: 110, price: 94, category: "बिस्किट, नमकीन व नूडल्स", icon: "🥨" },
+      { id: 64, name: "हल्दीराम खट्टा मीठा नमकीन", weight: "400 g", mrp: 95, price: 82, category: "बिस्किट, नमकीन व नूडल्स", icon: "🥨" },
+      { id: 65, name: "लेज़ क्लासिक साल्टेड चिप्स", weight: "50 g", mrp: 20, price: 18, category: "बिस्किट, नमकीन व नूडल्स", icon: "🥔" },
+      { id: 66, name: "कुरकुरे मसाला मंच", weight: "75 g", mrp: 20, price: 18, category: "बिस्किट, नमकीन व नूडल्स", icon: "🌽" },
+      { id: 67, name: "टोस्ट / रस्क इलायची", weight: "300 g", mrp: 55, price: 45, category: "बिस्किट, नमकीन व नूडल्स", icon: "🥖" },
+      { id: 68, name: "डेयरी मिल्क चॉकलेट", weight: "50 g", mrp: 50, price: 45, category: "बिस्किट, नमकीन व नूडल्स", icon: "🍫" },
+      { id: 69, name: "कोका-कोला कोल्ड ड्रिंक", weight: "750 ml", mrp: 45, price: 40, category: "कोल्ड ड्रिंक व जूस", icon: "🥤" },
+      { id: 70, name: "स्प्राइट लेमन ड्रिंक", weight: "750 ml", mrp: 45, price: 40, category: "कोल्ड ड्रिंक व जूस", icon: "🥤" },
+      { id: 71, name: "माज़ा मैंगो ड्रिंक", weight: "1.2 L", mrp: 75, price: 65, category: "कोल्ड ड्रिंक व जूस", icon: "🥭" },
+      { id: 72, name: "रियल मिक्स्ड फ्रूट जूस", weight: "1 L", mrp: 130, price: 110, category: "कोल्ड ड्रिंक व जूस", icon: "🧃" },
+      { id: 73, name: "रूह अफ़ज़ा शरबत", weight: "750 ml", mrp: 175, price: 155, category: "कोल्ड ड्रिंक व जूस", icon: "🍷" },
+      { id: 74, name: "मिनरल वाटर बोतल", weight: "1 L", mrp: 20, price: 18, category: "कोल्ड ड्रिंक व जूस", icon: "💧" },
+      { id: 75, name: "लक्स नहाने का साबुन (पैक ऑफ 3)", weight: "3 × 100g", mrp: 120, price: 105, category: "नहाने व पर्सनल केयर", icon: "🧼" },
+      { id: 76, name: "डेटॉल एंटीसेप्टिक साबुन (पैक ऑफ 3)", weight: "3 × 125g", mrp: 165, price: 142, category: "नहाने व पर्सनल केयर", icon: "🧼" },
+      { id: 77, name: "कोलगेट स्ट्रॉन्ग टीथ टूथपेस्ट", weight: "200 g", mrp: 115, price: 96, category: "नहाने व पर्सनल केयर", icon: "🪥" },
+      { id: 78, name: "क्लिनिक प्लस शैंपू बोतल", weight: "340 ml", mrp: 195, price: 165, category: "नहाने व पर्सनल केयर", icon: "🧴" },
+      { id: 79, name: "पैराशूट शुद्ध नारियल तेल", weight: "250 ml", mrp: 115, price: 98, category: "नहाने व पर्सनल केयर", icon: "🥥" },
+      { id: 80, name: "डेटॉल हैंडवॉश रिफिल पैक", weight: "750 ml", mrp: 145, price: 118, category: "नहाने व पर्सनल केयर", icon: "🧴" },
+      { id: 81, name: "पॉन्ड्स टेलकम पाउडर", weight: "100 g", mrp: 85, price: 72, category: "नहाने व पर्सनल केयर", icon: "✨" },
+      { id: 82, name: "कोलगेट टूथब्रश (पैक ऑफ 2)", weight: "2 पीस", mrp: 60, price: 48, category: "नहाने व पर्सनल केयर", icon: "🪥" },
+      { id: 83, name: "सर्फ एक्सेल ईज़ी वॉश डिटर्जेंट", weight: "1 kg", mrp: 155, price: 135, category: "सर्फ व घर की सफाई", icon: "🧺" },
+      { id: 84, name: "घड़ी डिटर्जेंट पाउडर", weight: "1 kg", mrp: 75, price: 65, category: "सर्फ व घर की सफाई", icon: "🧺" },
+      { id: 85, name: "रिन कपड़ा धोने का साबुन (4 पीस)", weight: "4 × 250g", mrp: 100, price: 88, category: "सर्फ व घर की सफाई", icon: "🧼" },
+      { id: 86, name: "विम बर्तन धोने का जेल", weight: "750 ml", mrp: 165, price: 138, category: "सर्फ व घर की सफाई", icon: "🍽️" },
+      { id: 87, name: "विम डिशवॉश बार (3 पीस)", weight: "3 × 200g", mrp: 60, price: 52, category: "सर्फ व घर की सफाई", icon: "🧽" },
+      { id: 88, name: "हार्पिक टॉयलेट क्लीनर", weight: "1 L", mrp: 195, price: 165, category: "सर्फ व घर की सफाई", icon: "🚽" },
+      { id: 89, name: "लाइज़ोल फ्लोर क्लीनर", weight: "975 ml", mrp: 185, price: 155, category: "सर्फ व घर की सफाई", icon: "🧹" },
+      { id: 90, name: "मॉस्किटो कॉइल / अगरबत्ती मच्छर", weight: "10 कॉइल", mrp: 45, price: 38, category: "सर्फ व घर की सफाई", icon: "🦟" },
+      { id: 91, name: "कैलिफ़ोर्निया बादाम (Almonds)", weight: "250 g", mrp: 240, price: 195, category: "पूजा व सूखे मेवे", icon: "🌰" },
+      { id: 92, name: "साबुत काजू (Cashews)", weight: "250 g", mrp: 260, price: 215, category: "पूजा व सूखे मेवे", icon: "🥜" },
+      { id: 93, name: "किशमिश (Raisins)", weight: "250 g", mrp: 110, price: 88, category: "पूजा व सूखे मेवे", icon: "🍇" },
+      { id: 94, name: "मखाना (Fox Nuts)", weight: "100 g", mrp: 125, price: 98, category: "पूजा व सूखे मेवे", icon: "⚪" },
+      { id: 95, name: "मंगलदीप पूजा अगरबत्ती पैक", weight: "100 स्टिक", mrp: 55, price: 45, category: "पूजा व सूखे मेवे", icon: "🪔" },
+      { id: 96, name: "शुद्ध पूजा कपूर व रुई बत्ती", weight: "1 पैक", mrp: 45, price: 36, category: "पूजा व सूखे मेवे", icon: "🕯️" },
+      { id: 97, name: "अखरोट गिरी (Walnuts)", weight: "200 g", mrp: 280, price: 235, category: "पूजा व सूखे मेवे", icon: "🧠" },
+      { id: 98, name: "खजूर (Dates) प्रीमियम पैक", weight: "400 g", mrp: 160, price: 132, category: "पूजा व सूखे मेवे", icon: "🌴" },
+      { id: 99, name: "सूखा नारियल गोला", weight: "250 g", mrp: 85, price: 68, category: "पूजा व सूखे मेवे", icon: "🥥" },
+      { id: 100, name: "पूजा देसी घी दिया बत्ती पैक", weight: "50 पीस", mrp: 75, price: 60, category: "पूजा व सूखे मेवे", icon: "🪔" }
+    ];
+
+    const CATEGORIES = [
+      { id: "ALL", label: "सभी सामान", icon: "🏪" },
+      { id: "आटा, चावल व दाल", label: "आटा, चावल व दाल", icon: "🌾" },
+      { id: "तेल, घी व मसाले", label: "तेल, घी व मसाले", icon: "🌻" },
+      { id: "डेयरी, ब्रेड व अंडे", label: "डेयरी, ब्रेड व अंडे", icon: "🥛" },
+      { id: "चीनी, चाय व नमक", label: "चीनी, चाय व नमक", icon: "🍵" },
+      { id: "बिस्किट, नमकीन व नूडल्स", label: "बिस्किट व नमकीन", icon: "🍜" },
+      { id: "कोल्ड ड्रिंक व जूस", label: "कोल्ड ड्रिंक व जूस", icon: "🥤" },
+      { id: "नहाने व पर्सनल केयर", label: "पर्सनल केयर", icon: "🧴" },
+      { id: "सर्फ व घर की सफाई", label: "सर्फ व सफाई", icon: "🧺" },
+      { id: "पूजा व सूखे मेवे", label: "पूजा व ड्राई फ्रूट्स", icon: "🌰" }
+    ];
+
+    const urlParams = new URLSearchParams(window.location.search);
+    let isAdminMode = urlParams.get('admin') === '1' || localStorage.getItem('kp_admin_unlocked') === 'true';
+    let adminUnlocked = localStorage.getItem('kp_admin_unlocked') === 'true';
+    let selectedCategory = "ALL";
+    let logoTapCount = 0;
+    let logoTapTimer = null;
+    let customerGpsLink = "";
+    let blePrinterCharacteristic = null;
+    let blePrinterName = "";
+
+    let savedCfg = {};
+    try {
+      savedCfg = JSON.parse(localStorage.getItem('kp_store_config')) || {};
+    } catch (e) { savedCfg = {}; }
+    let storeConfig = { ...DEFAULT_CONFIG, ...savedCfg };
+
+    let products = DEFAULT_PRODUCTS;
+    try {
+      const storedProds = JSON.parse(localStorage.getItem('kp_store_products'));
+      if (Array.isArray(storedProds) && storedProds.length > 0) {
+        products = storedProds;
+      }
+    } catch (e) { products = DEFAULT_PRODUCTS; }
+
+    let savedOrders = [];
+    try {
+      savedOrders = JSON.parse(localStorage.getItem('kp_saved_orders')) || [];
+    } catch (e) { savedOrders = []; }
+
+    let cart = {};
+
+    function getActiveAdminPin() {
+      return (storeConfig.adminPin || DEFAULT_CONFIG.adminPin || "@75#").trim();
+    }
+
+    function showToast(msg, isError = false) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-xl text-white text-xs font-bold shadow-lg transition-all ${isError ? 'bg-red-600' : 'bg-slate-900'}`;
+      toast.textContent = msg;
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    function handleSecretLogoTap() {
+      logoTapCount++;
+      clearTimeout(logoTapTimer);
+      logoTapTimer = setTimeout(() => { logoTapCount = 0; }, 1500);
+
+      if (logoTapCount >= 5) {
+        logoTapCount = 0;
+        if (!adminUnlocked) {
+          const pin = prompt("दुकान मालिक का गुप्त PIN डालें:");
+          if (pin !== getActiveAdminPin()) {
+            showToast("गलत PIN!", true);
+            return;
+          }
+          adminUnlocked = true;
+          isAdminMode = true;
+          localStorage.setItem('kp_admin_unlocked', 'true');
+        }
+        document.getElementById('adminRoleSwitcher').classList.remove('hidden');
+        document.getElementById('checkoutPrintBillBtn').classList.remove('hidden');
+        populateAdminInputs();
+        switchTab('owner');
+        showToast("दुकान मालिक पैनल खुल गया!");
+      }
+    }
+
+    function populateAdminInputs() {
+      document.getElementById('adminStoreName').value = storeConfig.storeName;
+      document.getElementById('adminStoreAddress').value = storeConfig.storeAddress || "मेन मार्केट, सिरसागंज";
+      document.getElementById('adminWhatsapp').value = storeConfig.whatsappNumber;
+      document.getElementById('adminUpiId').value = storeConfig.upiId || "7505656482@ybl";
+      document.getElementById('adminUpiName').value = storeConfig.upiName || storeConfig.storeName;
+      document.getElementById('adminNewPin').value = getActiveAdminPin();
+      document.getElementById('adminEnableCod').checked = storeConfig.enableCod !== false;
+      document.getElementById('adminEnableUpi').checked = storeConfig.enableUpi !== false;
+
+      document.getElementById('adminRiderName').value = storeConfig.riderName || "K.P. Kirana डिलीवरी बॉय";
+      document.getElementById('adminRiderPhone').value = storeConfig.riderPhone || storeConfig.whatsappNumber;
+      document.getElementById('adminDeliveryStage').value = storeConfig.deliveryStage || "डिलीवरी बॉय रास्ते में है 🛵";
+      if (storeConfig.riderLat && storeConfig.riderLng) {
+        document.getElementById('adminRiderLocationPreview').textContent =
+          `📍 सेव लोकेशन: ${Number(storeConfig.riderLat).toFixed(5)}, ${Number(storeConfig.riderLng).toFixed(5)} ${storeConfig.riderUpdatedAt ? '(' + storeConfig.riderUpdatedAt + ')' : ''}`;
+      }
+      renderSavedOrders();
+    }
+
+    function lockAdminMode() {
+      adminUnlocked = false;
+      isAdminMode = false;
+      localStorage.removeItem('kp_admin_unlocked');
+      document.getElementById('adminRoleSwitcher').classList.add('hidden');
+      document.getElementById('checkoutPrintBillBtn').classList.add('hidden');
+      switchTab('customer');
+      showToast("दुकान मालिक पैनल लॉक हो गया");
+    }
+
+    function setEmoji(em) {
+      document.getElementById('newItemIcon').value = em;
+    }
+
+    function updateBannerDeliveryStatus() {
+      const stage = storeConfig.deliveryStage || "ऑर्डर के लिए तैयार है 🛵";
+      const rider = storeConfig.riderName || "डिलीवरी बॉय";
+      document.getElementById('bannerDeliveryStatus').textContent = `${stage} • ${rider} (लाइव लोकेशन देखने के लिए टैप करें)`;
+    }
+
+    function initApp() {
+      document.getElementById('headerStoreName').textContent = storeConfig.storeName;
+      document.title = storeConfig.storeName + " - ऑनलाइन किराना स्टोर";
+      updateBannerDeliveryStatus();
+
+      if (isAdminMode) {
+        document.getElementById('adminRoleSwitcher').classList.remove('hidden');
+        if (adminUnlocked) {
+          document.getElementById('checkoutPrintBillBtn').classList.remove('hidden');
+        }
+        populateAdminInputs();
+        renderAdminProducts();
+      }
+
+      renderCategories();
+      renderProducts();
+      updateCartUI();
+    }
+
+    // ==================== बिल प्रिंटर (Thermal Bill Printer) फंक्शन्स ====================
+    async function connectBluetoothPrinter() {
+      if (!navigator.bluetooth) {
+        showToast("सीधा प्रिंट करने के लिए 'टेस्ट बिल प्रिंट' दबाएं और अपने Bluetooth/USB प्रिंटर को चुनें।");
+        return;
+      }
+      try {
+        showToast("Bluetooth बिल प्रिंटर खोजा जा रहा है...");
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [
+            '000018f0-0000-1000-8000-00805f9b34fb',
+            '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+            'e7810a71-73ae-499d-8c15-faa9aef0c3f2'
+          ]
+        });
+        const server = await device.gatt.connect();
+        const services = await server.getPrimaryServices();
+        for (const service of services) {
+          const chars = await service.getCharacteristics();
+          for (const ch of chars) {
+            if (ch.properties.write || ch.properties.writeWithoutResponse) {
+              blePrinterCharacteristic = ch;
+              blePrinterName = device.name || "Bluetooth Thermal Printer";
+              break;
+            }
+          }
+          if (blePrinterCharacteristic) break;
+        }
+        if (blePrinterCharacteristic) {
+          document.getElementById('printerConnectionStatus').textContent =
+            `✅ कनेक्टेड प्रिंटर: ${blePrinterName} (सीधा थर्मल प्रिंट तैयार)`;
+          showToast("Bluetooth बिल प्रिंटर कनेक्ट हो गया!");
+        } else {
+          showToast("प्रिंटर पेयर हुआ; प्रिंट के लिए सिस्टम प्रिंट डायलॉग खुलेगा।");
+        }
+      } catch (err) {
+        showToast("Bluetooth प्रिंटर कनेक्ट रद्द हुआ या सिस्टम प्रिंट का उपयोग करें।");
+      }
+    }
+
+    async function sendRawToBlePrinter(plainText) {
+      if (!blePrinterCharacteristic) return false;
+      try {
+        const encoder = new TextEncoder();
+        const initBytes = new Uint8Array([0x1B, 0x40]); // ESC @ Reset
+        const feedBytes = new Uint8Array([0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x41, 0x03]); // Cut/Feed
+        const textBytes = encoder.encode(plainText);
+
+        await blePrinterCharacteristic.writeValue(initBytes);
+        const chunkSize = 100;
+        for (let i = 0; i < textBytes.length; i += chunkSize) {
+          const chunk = textBytes.slice(i, i + chunkSize);
+          await blePrinterCharacteristic.writeValue(chunk);
+        }
+        await blePrinterCharacteristic.writeValue(feedBytes);
+        return true;
+      } catch (e) {
+        blePrinterCharacteristic = null;
+        return false;
+      }
+    }
+
+    function triggerBillPrint(billObj) {
+      const nowStr = billObj.time || new Date().toLocaleString('hi-IN', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+      const billNo = billObj.billNo || ("KP-" + String(Date.now()).slice(-5));
+      const storeTitle = storeConfig.storeName || "K.P. Kirana Store";
+      const storeAddr = storeConfig.storeAddress || "मेन मार्केट, सिरसागंज";
+      const storePh = storeConfig.whatsappNumber || "7505656482";
+
+      const itemsRowsHtml = (billObj.items || []).map(it => `
+        <tr>
+          <td style="padding:2px 0;">${it.name} (${it.weight || ''})<br><small>${it.qty} x ₹${it.price}</small></td>
+          <td style="text-align:right; vertical-align:top; padding:2px 0;">₹${it.qty * it.price}</td>
+        </tr>
+      `).join('');
+
+      const printArea = document.getElementById('thermalPrintArea');
+      printArea.innerHTML = `
+        <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:4px; margin-bottom:4px;">
+          <div style="font-size:14px; font-weight:bold;">${storeTitle}</div>
+          <div style="font-size:10px;">${storeAddr}</div>
+          <div style="font-size:10px;">मो: ${storePh}</div>
+        </div>
+        <div style="font-size:10px; border-bottom:1px dashed #000; padding-bottom:4px; margin-bottom:4px;">
+          <div><strong>बिल नं:</strong> ${billNo}</div>
+          <div><strong>दिनांक:</strong> ${nowStr}</div>
+          <div><strong>ग्राहक:</strong> ${billObj.custName || 'काउंटर ग्राहक'}</div>
+          ${billObj.custPhone ? `<div><strong>मोबाइल:</strong> ${billObj.custPhone}</div>` : ''}
+          ${billObj.custAddress ? `<div><strong>पता:</strong> ${billObj.custAddress}</div>` : ''}
+          <div><strong>पेमेंट:</strong> ${billObj.payMode || 'Cash on Delivery'}</div>
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:11px; border-bottom:1px dashed #000; margin-bottom:4px;">
+          <thead>
+            <tr style="border-bottom:1px dashed #000;">
+              <th style="text-align:left; padding-bottom:2px;">सामान</th>
+              <th style="text-align:right; padding-bottom:2px;">राशि</th>
+            </tr>
+          </thead>
+          <tbody>${itemsRowsHtml}</tbody>
+        </table>
+        <div style="font-size:11px; border-bottom:1px dashed #000; padding-bottom:4px; margin-bottom:4px;">
+          <div style="display:flex; justify-content:space-between;"><span>सामान कुल:</span><span>₹${billObj.subTotal}</span></div>
+          <div style="display:flex; justify-content:space-between;"><span>डिलीवरी चार्ज:</span><span>${billObj.deliveryFee === 0 ? 'FREE' : '₹' + billObj.deliveryFee}</span></div>
+          <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:bold; margin-top:2px;">
+            <span>कुल देय राशि:</span><span>₹${billObj.grandTotal}</span>
+          </div>
+        </div>
+        <div style="text-align:center; font-size:10px; margin-top:4px;">
+          धन्यवाद! फिर पधारें 🙏<br>
+          ${storeTitle}
+        </div>
+      `;
+
+      // यदि सीधा BLE प्रिंटर कनेक्टेड है तो ESC/POS टेक्स्ट भी भेजें, अन्यथा सिस्टम प्रिंट खोलें
+      if (blePrinterCharacteristic) {
+        const plainLines = [
+          `      ${storeTitle}`,
+          `   ${storeAddr}`,
+          `   Mo: ${storePh}`,
+          `--------------------------------`,
+          `Bill: ${billNo} | ${nowStr}`,
+          `Cust: ${billObj.custName || 'Customer'}`,
+          billObj.custPhone ? `Ph: ${billObj.custPhone}` : '',
+          `Pay: ${billObj.payMode || 'COD'}`,
+          `--------------------------------`,
+          ...(billObj.items || []).map(it => `${it.name} x${it.qty} = Rs.${it.qty * it.price}`),
+          `--------------------------------`,
+          `SubTotal: Rs.${billObj.subTotal}`,
+          `Delivery: ${billObj.deliveryFee === 0 ? 'FREE' : 'Rs.' + billObj.deliveryFee}`,
+          `GRAND TOTAL: Rs.${billObj.grandTotal}`,
+          `--------------------------------`,
+          `   Dhanyawad! Phir Padharein`
+        ].filter(Boolean).join('\n');
+
+        sendRawToBlePrinter(plainLines).then(ok => {
+          if (ok) {
+            showToast("बिल सीधा थर्मल प्रिंटर से प्रिंट हो गया!");
+          } else {
+            printArea.classList.remove('hidden');
+            window.print();
+            printArea.classList.add('hidden');
+          }
+        });
+      } else {
+        printArea.classList.remove('hidden');
+        window.print();
+        printArea.classList.add('hidden');
+      }
+    }
+
+    function printTestReceipt() {
+      triggerBillPrint({
+        billNo: "TEST-01",
+        custName: "टेस्ट ग्राहक",
+        custPhone: "7505656482",
+        custAddress: "मेन मार्केट",
+        payMode: "Cash on Delivery",
+        items: [
+          { name: "आशीर्वाद आटा", weight: "5 kg", qty: 1, price: 245 },
+          { name: "सफेद चीनी", weight: "1 kg", qty: 2, price: 44 }
+        ],
+        subTotal: 333,
+        deliveryFee: 0,
+        grandTotal: 333
+      });
+    }
+
+    function printCurrentCartBill() {
+      const { itemCount, sellingTotal, deliveryFee, grandTotal } = getCartTotals();
+      if (itemCount === 0) {
+        showToast("पहले कार्ट में सामान जोड़ें!", true);
+        return;
+      }
+      const items = [];
+      for (const [id, qty] of Object.entries(cart)) {
+        const p = products.find(x => x.id == id);
+        if (p) items.push({ name: p.name, weight: p.weight || '', qty, price: p.price });
+      }
+      const payMethod = document.querySelector('input[name="paymentMethod"]:checked')?.value || 'COD';
+      triggerBillPrint({
+        custName: document.getElementById('custName').value.trim() || "काउंटर ग्राहक",
+        custPhone: document.getElementById('custPhone').value.trim(),
+        custAddress: document.getElementById('custAddress').value.trim(),
+        payMode: payMethod === 'UPI' ? 'UPI Online' : 'Cash on Delivery',
+        items,
+        subTotal: sellingTotal,
+        deliveryFee,
+        grandTotal
+      });
+    }
+
+    function printPastedOrderBill() {
+      const raw = document.getElementById('pasteOrderForPrint').value.trim();
+      if (!raw) {
+        showToast("कृपया पहले WhatsApp ऑर्डर मैसेज पेस्ट करें!", true);
+        return;
+      }
+      const custMatch = raw.match(/\*ग्राहक:\*\s*(.+)/);
+      const phoneMatch = raw.match(/\*मोबाइल:\*\s*(.+)/);
+      const addrMatch = raw.match(/\*पता:\*\s*(.+)/);
+      const payMatch = raw.match(/\*पेमेंट मोड:\*\s*(.+)/);
+      const totalMatch = raw.match(/कुल देय राशि:\s*₹(\d+)/);
+      const subMatch = raw.match(/सामान कुल:\s*₹(\d+)/);
+
+      const itemLines = raw.split('\n').filter(l => l.trim().startsWith('•'));
+      const parsedItems = itemLines.map(line => {
+        const m = line.match(/•\s*(.+?)\s*×\s*(\d+)\s*=\s*₹(\d+)/);
+        if (m) {
+          const qty = Number(m[2]);
+          const lineTotal = Number(m[3]);
+          return { name: m[1].trim(), weight: '', qty, price: Math.round(lineTotal / qty) };
+        }
+        return { name: line.replace('•', '').trim(), weight: '', qty: 1, price: 0 };
+      });
+
+      const grandTotal = totalMatch ? Number(totalMatch[1]) : parsedItems.reduce((s, x) => s + x.qty * x.price, 0);
+      const subTotal = subMatch ? Number(subMatch[1]) : grandTotal;
+      const deliveryFee = Math.max(0, grandTotal - subTotal);
+
+      triggerBillPrint({
+        custName: custMatch ? custMatch[1].trim() : "WhatsApp ग्राहक",
+        custPhone: phoneMatch ? phoneMatch[1].trim() : "",
+        custAddress: addrMatch ? addrMatch[1].trim() : "",
+        payMode: payMatch ? payMatch[1].trim() : "COD / UPI",
+        items: parsedItems.length ? parsedItems : [{ name: "किराना ऑर्डर", weight: "", qty: 1, price: grandTotal }],
+        subTotal,
+        deliveryFee,
+        grandTotal
+      });
+    }
+
+    function renderSavedOrders() {
+      const box = document.getElementById('savedOrdersList');
+      if (!box) return;
+      if (!savedOrders.length) {
+        box.innerHTML = `<div class="py-3 text-center text-xs text-slate-400">अभी कोई ऑर्डर सेव नहीं है</div>`;
+        return;
+      }
+      box.innerHTML = savedOrders.map((ord, idx) => `
+        <div class="py-2 flex items-center justify-between gap-2 text-xs">
+          <div>
+            <strong>${ord.custName}</strong> (${ord.custPhone || ''}) — <span class="text-emerald-700 font-extrabold">₹${ord.grandTotal}</span>
+            <div class="text-[10px] text-slate-500">${ord.time} • ${ord.items.length} आइटम • ${ord.payMode}</div>
+          </div>
+          <button type="button" onclick="printSavedOrderByIndex(${idx})" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-2.5 py-1.5 rounded-lg shrink-0">
+            🖨️ बिल प्रिंट
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function printSavedOrderByIndex(idx) {
+      const ord = savedOrders[idx];
+      if (ord) triggerBillPrint(ord);
+    }
+
+    function clearSavedOrders() {
+      if (!adminUnlocked) return;
+      savedOrders = [];
+      localStorage.removeItem('kp_saved_orders');
+      renderSavedOrders();
+      showToast("ऑर्डर लिस्ट साफ हो गई");
+    }
+
+    // ==================== डिलीवरी बॉय व कस्टमर GPS लोकेशन ====================
+    function captureRiderGpsLocation() {
+      if (!adminUnlocked) return;
+      if (!navigator.geolocation) {
+        showToast("इस ब्राउज़र में GPS सपोर्ट नहीं है", true);
+        return;
+      }
+      showToast("डिलीवरी बॉय की GPS लोकेशन ली जा रही है...");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          storeConfig.riderLat = pos.coords.latitude;
+          storeConfig.riderLng = pos.coords.longitude;
+          storeConfig.riderUpdatedAt = new Date().toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' });
+          document.getElementById('adminRiderLocationPreview').textContent =
+            `✅ नई GPS लोकेशन मिली: ${storeConfig.riderLat.toFixed(5)}, ${storeConfig.riderLng.toFixed(5)} (${storeConfig.riderUpdatedAt})`;
+          showToast("डिलीवरी बॉय की लाइव GPS लोकेशन मिल गई!");
+        },
+        () => {
+          showToast("लोकेशन परमिशन दें या फोन का GPS ऑन करें", true);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function saveRiderLocationInfo() {
+      if (!adminUnlocked) return;
+      storeConfig.riderName = document.getElementById('adminRiderName').value.trim() || "K.P. Kirana डिलीवरी बॉय";
+      storeConfig.riderPhone = document.getElementById('adminRiderPhone').value.trim() || storeConfig.whatsappNumber;
+      storeConfig.deliveryStage = document.getElementById('adminDeliveryStage').value;
+      if (!storeConfig.riderUpdatedAt) {
+        storeConfig.riderUpdatedAt = new Date().toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' });
+      }
+      localStorage.setItem('kp_store_config', JSON.stringify(storeConfig));
+      updateBannerDeliveryStatus();
+      showToast("डिलीवरी बॉय की लोकेशन व स्टेटस अपडेट हो गया!");
+    }
+
+    function openTrackingModal() {
+      const lat = storeConfig.riderLat || 27.0583;
+      const lng = storeConfig.riderLng || 78.6865;
+      document.getElementById('trackStageText').textContent = storeConfig.deliveryStage || "ऑर्डर के लिए तैयार है 🛵";
+      document.getElementById('trackUpdatedTime').textContent = storeConfig.riderUpdatedAt
+        ? `अंतिम लोकेशन अपडेट: आज ${storeConfig.riderUpdatedAt}`
+        : "लाइव GPS ट्रैकिंग सक्रिय";
+      document.getElementById('trackRiderName').textContent = storeConfig.riderName || "K.P. Kirana डिलीवरी बॉय";
+      const rPhone = storeConfig.riderPhone || storeConfig.whatsappNumber;
+      document.getElementById('trackRiderPhone').textContent = `मोबाइल: ${rPhone}`;
+      document.getElementById('trackCallBtn').href = `tel:${rPhone}`;
+
+      document.getElementById('trackMapIframe').src = `https://maps.google.com/maps?q=${lat},${lng}&z=16&output=embed`;
+      document.getElementById('trackGoogleMapsLink').href = `https://www.google.com/maps?q=${lat},${lng}`;
+      document.getElementById('trackingModal').classList.remove('hidden');
+    }
+
+    function closeTrackingModal() {
+      document.getElementById('trackingModal').classList.add('hidden');
+    }
+
+    function captureCustomerGps() {
+      if (!navigator.geolocation) {
+        showToast("आपके फोन में GPS सपोर्ट नहीं है", true);
+        return;
+      }
+      showToast("आपकी लाइव लोकेशन ली जा रही है...");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          customerGpsLink = `https://www.google.com/maps?q=${lat},${lng}`;
+          document.getElementById('custLiveMapBox').classList.remove('hidden');
+          document.getElementById('custMapIframe').src = `https://maps.google.com/maps?q=${lat},${lng}&z=16&output=embed`;
+          showToast("आपकी लाइव लोकेशन जुड़ गई!");
+        },
+        () => {
+          showToast("कृपया लोकेशन परमिशन दें या पता नीचे लिखें", true);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    // ==================== स्टोर कैटलॉग व कार्ट ====================
+    function renderCategories() {
+      const bar = document.getElementById('categoryBar');
+      bar.innerHTML = CATEGORIES.map(cat => {
+        const active = selectedCategory === cat.id;
+        const labelText = cat.id === "ALL" ? `सभी सामान (${products.length})` : cat.label;
+        return `
+          <button onclick="selectCategory('${cat.id}')" 
+            class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition border ${
+              active
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }">
+            <span>${cat.icon}</span>
+            <span>${labelText}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectCategory(catId) {
+      selectedCategory = catId;
+      const catObj = CATEGORIES.find(c => c.id === catId);
+      document.getElementById('currentCatTitle').textContent = catObj ? catObj.label : "सभी सामान";
+      renderCategories();
+      renderProducts();
+    }
+
+    function renderProducts() {
+      const query = document.getElementById('searchInput').value.toLowerCase().trim();
+      const grid = document.getElementById('productGrid');
+
+      const filtered = products.filter(p => {
+        const matchesCat = selectedCategory === "ALL" || p.category === selectedCategory;
+        const matchesSearch = p.name.toLowerCase().includes(query) || (p.category && p.category.toLowerCase().includes(query));
+        return matchesCat && matchesSearch;
+      });
+
+      document.getElementById('itemCountBadge').textContent = `${filtered.length} आइटम`;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-10 text-sm font-semibold text-slate-400">कोई सामान नहीं मिला</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(item => {
+        const qty = cart[item.id] || 0;
+        const mrp = item.mrp || item.price;
+        const discountPct = mrp > item.price ? Math.round(((mrp - item.price) / mrp) * 100) : 0;
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-3 flex flex-col justify-between shadow-sm relative overflow-hidden">
+            ${discountPct > 0 ? `
+              <div class="absolute top-0 left-0 bg-blue-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-br-xl">
+                ${discountPct}% OFF
+              </div>
+            ` : ''}
+
+            <div>
+              <div class="w-full h-24 rounded-xl bg-slate-50 flex items-center justify-center text-4xl mb-2.5 mt-1">
+                ${item.icon || '📦'}
+              </div>
+              <span class="inline-block text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md mb-1">
+                ${item.weight || '1 पैक'}
+              </span>
+              <h4 class="text-xs sm:text-sm font-extrabold text-slate-800 leading-snug line-clamp-2 min-h-[2.4em]">
+                ${item.name}
+              </h4>
+            </div>
+
+            <div class="flex items-center justify-between mt-3 pt-2 border-t border-slate-100">
+              <div>
+                <div class="text-sm font-extrabold text-slate-900">₹${item.price}</div>
+                ${mrp > item.price ? `<div class="text-[11px] text-slate-400 line-through">₹${mrp}</div>` : ''}
+              </div>
+
+              <div>
+                ${qty === 0 ? `
+                  <button onclick="updateQty(${item.id}, 1)" class="px-4 py-1.5 rounded-xl border-2 border-emerald-600 bg-emerald-50/60 text-emerald-700 font-extrabold text-xs hover:bg-emerald-600 hover:text-white transition">
+                    ADD
+                  </button>
+                ` : `
+                  <div class="flex items-center gap-2 bg-emerald-600 text-white rounded-xl px-2 py-1.5 shadow-sm">
+                    <button onclick="updateQty(${item.id}, -1)" class="w-5 h-5 flex items-center justify-center font-extrabold text-sm">−</button>
+                    <span class="text-xs font-extrabold min-w-[14px] text-center">${qty}</span>
+                    <button onclick="updateQty(${item.id}, 1)" class="w-5 h-5 flex items-center justify-center font-extrabold text-sm">+</button>
+                  </div>
+                `}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateQty(id, delta) {
+      const current = cart[id] || 0;
+      const next = current + delta;
+      if (next <= 0) {
+        delete cart[id];
+      } else {
+        cart[id] = next;
+      }
+      renderProducts();
+      updateCartUI();
+      if (!document.getElementById('checkoutModal').classList.contains('hidden')) {
+        renderCheckoutDetails();
+      }
+    }
+
+    function getCartTotals() {
+      let itemCount = 0;
+      let sellingTotal = 0;
+      let mrpTotal = 0;
+
+      for (const [id, qty] of Object.entries(cart)) {
+        const item = products.find(p => p.id == id);
+        if (item) {
+          itemCount += qty;
+          sellingTotal += item.price * qty;
+          mrpTotal += (item.mrp || item.price) * qty;
+        }
+      }
+
+      const savings = Math.max(0, mrpTotal - sellingTotal);
+      const deliveryFee = sellingTotal === 0 || sellingTotal >= FREE_DELIVERY_MIN ? 0 : DELIVERY_CHARGE;
+      const grandTotal = sellingTotal + deliveryFee;
+
+      return { itemCount, sellingTotal, mrpTotal, savings, deliveryFee, grandTotal };
+    }
+
+    function updateCartUI() {
+      const { itemCount, sellingTotal, savings } = getCartTotals();
+      const bar = document.getElementById('floatingCartBar');
+
+      if (itemCount === 0 || !document.getElementById('ownerView').classList.contains('hidden')) {
+        bar.classList.add('hidden');
+        if (itemCount === 0) closeCheckoutModal();
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      document.getElementById('barItemCount').textContent = itemCount;
+      document.getElementById('barTotalAmount').textContent = sellingTotal;
+      document.getElementById('barSavingsBadge').textContent = savings > 0 ? `(₹${savings} की बचत)` : '';
+    }
+
+    function openCheckoutModal() {
+      renderCheckoutDetails();
+      document.getElementById('checkoutModal').classList.remove('hidden');
+    }
+
+    function closeCheckoutModal() {
+      document.getElementById('checkoutModal').classList.add('hidden');
+    }
+
+    function onPaymentMethodChange() {
+      const selected = document.querySelector('input[name="paymentMethod"]:checked')?.value || 'COD';
+      const upiLabel = document.getElementById('upiOptionLabel');
+      const codLabel = document.getElementById('codOptionLabel');
+      const upiBox = document.getElementById('upiPayBox');
+
+      if (selected === 'UPI') {
+        upiLabel.className = "flex items-center justify-between p-3 rounded-xl border-2 border-emerald-600 bg-emerald-50/50 cursor-pointer";
+        codLabel.className = "flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 bg-white cursor-pointer";
+        upiBox.classList.remove('hidden');
+      } else {
+        codLabel.className = "flex items-center justify-between p-3 rounded-xl border-2 border-emerald-600 bg-emerald-50/50 cursor-pointer";
+        upiLabel.className = "flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 bg-white cursor-pointer";
+        upiBox.classList.add('hidden');
+      }
+    }
+
+    function copyUpiId() {
+      const upi = storeConfig.upiId || "7505656482@ybl";
+      navigator.clipboard?.writeText(upi);
+      showToast("UPI ID कॉपी हो गई: " + upi);
+    }
+
+    function openUpiAppNow() {
+      const { grandTotal } = getCartTotals();
+      const upi = encodeURIComponent(storeConfig.upiId || "7505656482@ybl");
+      const name = encodeURIComponent(storeConfig.upiName || storeConfig.storeName);
+      const note = encodeURIComponent("Kirana Order - " + storeConfig.storeName);
+      const upiUrl = `upi://pay?pa=${upi}&pn=${name}&am=${grandTotal}&cu=INR&tn=${note}`;
+      window.location.href = upiUrl;
+    }
+
+    function renderCheckoutDetails() {
+      const { sellingTotal, mrpTotal, savings, deliveryFee, grandTotal } = getCartTotals();
+
+      const remaining = Math.max(0, FREE_DELIVERY_MIN - sellingTotal);
+      const pct = Math.min(100, Math.round((sellingTotal / FREE_DELIVERY_MIN) * 100));
+      document.getElementById('freeDeliveryProgress').style.width = pct + '%';
+      document.getElementById('freeDeliveryText').textContent = remaining === 0
+        ? "🎉 बधाई हो! इस ऑर्डर पर आपको FREE डिलीवरी मिल रही है!"
+        : `🚚 ₹${remaining} का और सामान जोड़ें और FREE डिलीवरी पाएं!`;
+
+      const container = document.getElementById('modalCartItems');
+      const entries = Object.entries(cart);
+      container.innerHTML = entries.map(([id, qty]) => {
+        const item = products.find(p => p.id == id);
+        if (!item) return '';
+        return `
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">${item.icon || '📦'}</span>
+              <div>
+                <div class="text-xs font-extrabold text-slate-800">${item.name}</div>
+                <div class="text-[11px] text-slate-500">${item.weight || ''} • ₹${item.price} × ${qty} = <strong>₹${item.price * qty}</strong></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 bg-emerald-600 text-white rounded-xl px-2 py-1 shrink-0">
+              <button onclick="updateQty(${item.id}, -1)" class="w-5 h-5 flex items-center justify-center font-bold text-xs">−</button>
+              <span class="text-xs font-extrabold">${qty}</span>
+              <button onclick="updateQty(${item.id}, 1)" class="w-5 h-5 flex items-center justify-center font-bold text-xs">+</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('billMrpTotal').textContent = `₹${mrpTotal}`;
+      document.getElementById('billDiscountTotal').textContent = `- ₹${savings}`;
+      document.getElementById('billDeliveryFee').textContent = deliveryFee === 0 ? "FREE" : `₹${deliveryFee}`;
+      document.getElementById('billGrandTotal').textContent = `₹${grandTotal}`;
+      document.getElementById('displayUpiId').textContent = storeConfig.upiId || "7505656482@ybl";
+      document.getElementById('upiPayBtnAmount').textContent = grandTotal;
+
+      const upiLabel = document.getElementById('upiOptionLabel');
+      const codLabel = document.getElementById('codOptionLabel');
+      const upiEnabled = storeConfig.enableUpi !== false;
+      const codEnabled = storeConfig.enableCod !== false;
+
+      upiLabel.classList.toggle('hidden', !upiEnabled);
+      codLabel.classList.toggle('hidden', !codEnabled);
+
+      if (!codEnabled && upiEnabled) {
+        upiLabel.querySelector('input').checked = true;
+      } else if (codEnabled && !upiEnabled) {
+        codLabel.querySelector('input').checked = true;
+      }
+      onPaymentMethodChange();
+    }
+
+    function sendWhatsAppOrder() {
+      const { itemCount, sellingTotal, deliveryFee, grandTotal } = getCartTotals();
+      if (itemCount === 0) {
+        showToast("कृपया पहले सामान जोड़ें!", true);
+        return;
+      }
+
+      const name = document.getElementById('custName').value.trim();
+      const phone = document.getElementById('custPhone').value.trim();
+      const address = document.getElementById('custAddress').value.trim();
+
+      if (!name || !phone || !address) {
+        showToast("कृपया अपना नाम, मोबाइल नंबर और पूरा पता भरें!", true);
+        return;
+      }
+
+      const payMethod = document.querySelector('input[name="paymentMethod"]:checked')?.value || 'COD';
+      const payText = payMethod === 'UPI'
+        ? `📲 UPI ऑनलाइन पेमेंट (${storeConfig.upiId || '7505656482@ybl'})`
+        : `💵 कैश ऑन डिलीवरी (Cash on Delivery)`;
+
+      const lines = [];
+      const orderItems = [];
+      for (const [id, qty] of Object.entries(cart)) {
+        const item = products.find(p => p.id == id);
+        if (item) {
+          lines.push(`• ${item.name} (${item.weight || ''}) × ${qty} = ₹${item.price * qty}`);
+          orderItems.push({ name: item.name, weight: item.weight || '', qty, price: item.price });
+        }
+      }
+
+      // ऑर्डर को लोकल हिस्ट्री में सेव करें ताकि दुकान मालिक 1 टैप में बिल प्रिंट कर सके
+      savedOrders.unshift({
+        billNo: "KP-" + String(Date.now()).slice(-5),
+        time: new Date().toLocaleString('hi-IN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
+        custName: name,
+        custPhone: phone,
+        custAddress: address,
+        payMode: payMethod === 'UPI' ? 'UPI Online' : 'Cash on Delivery',
+        items: orderItems,
+        subTotal: sellingTotal,
+        deliveryFee,
+        grandTotal
+      });
+      if (savedOrders.length > 30) savedOrders.pop();
+      localStorage.setItem('kp_saved_orders', JSON.stringify(savedOrders));
+
+      const gpsLine = customerGpsLink ? `\n*कस्टमर की लाइव GPS लोकेशन:* ${customerGpsLink}` : "";
+
+      const message = `*⚡ नया सुपरफास्ट ऑर्डर - ${storeConfig.storeName}*\n\n` +
+        `*ग्राहक:* ${name}\n` +
+        `*मोबाइल:* ${phone}\n` +
+        `*पता:* ${address}${gpsLine}\n` +
+        `*पेमेंट मोड:* ${payText}\n\n` +
+        `*सामान की लिस्ट:*\n${lines.join('\n')}\n\n` +
+        `सामान कुल: ₹${sellingTotal}\n` +
+        `डिलीवरी चार्ज: ${deliveryFee === 0 ? 'FREE' : '₹' + deliveryFee}\n` +
+        `*कुल देय राशि: ₹${grandTotal}*`;
+
+      const cleanNumber = storeConfig.whatsappNumber.replace(/\D/g, '');
+      const waNumber = cleanNumber.length === 10 ? '91' + cleanNumber : cleanNumber;
+      window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`, '_blank');
+    }
+
+    function switchTab(tab) {
+      const custView = document.getElementById('customerView');
+      const ownerView = document.getElementById('ownerView');
+      const catBar = document.getElementById('categoryBar');
+      const floatBar = document.getElementById('floatingCartBar');
+      const tabCust = document.getElementById('tabCustomer');
+      const tabOwner = document.getElementById('tabOwner');
+
+      if (tab === 'owner') {
+        if (!adminUnlocked) {
+          const pin = prompt("दुकान मालिक का गुप्त PIN डालें:");
+          if (pin !== getActiveAdminPin()) {
+            showToast("गलत PIN! एडमिन पैनल लॉक है।", true);
+            return;
+          }
+          adminUnlocked = true;
+          localStorage.setItem('kp_admin_unlocked', 'true');
+        }
+        custView.classList.add('hidden');
+        catBar.classList.add('hidden');
+        floatBar.classList.add('hidden');
+        ownerView.classList.remove('hidden');
+        document.getElementById('checkoutPrintBillBtn').classList.remove('hidden');
+        tabOwner.className = "px-2.5 py-1 rounded-lg bg-emerald-600 text-white shadow-sm";
+        tabCust.className = "px-2.5 py-1 rounded-lg text-slate-700 hover:bg-slate-200";
+        populateAdminInputs();
+        renderAdminProducts();
+      } else {
+        ownerView.classList.add('hidden');
+        custView.classList.remove('hidden');
+        catBar.classList.remove('hidden');
+        tabCust.className = "px-2.5 py-1 rounded-lg bg-emerald-600 text-white shadow-sm";
+        tabOwner.className = "px-2.5 py-1 rounded-lg text-slate-700 hover:bg-slate-200";
+        renderCategories();
+        renderProducts();
+        updateCartUI();
+      }
+    }
+
+    function saveStoreSettings() {
+      if (!adminUnlocked) return;
+      const newName = document.getElementById('adminStoreName').value.trim();
+      const newAddr = document.getElementById('adminStoreAddress').value.trim() || "मेन मार्केट, सिरसागंज";
+      const newWa = document.getElementById('adminWhatsapp').value.trim();
+      const newUpi = document.getElementById('adminUpiId').value.trim();
+      const newUpiName = document.getElementById('adminUpiName').value.trim() || newName;
+      const newPin = document.getElementById('adminNewPin').value.trim();
+      const enableCod = document.getElementById('adminEnableCod').checked;
+      const enableUpi = document.getElementById('adminEnableUpi').checked;
+
+      if (!newName || newWa.length < 10) {
+        showToast("सही नाम और 10 अंकों का नंबर डालें", true);
+        return;
+      }
+      if (!newPin || newPin.length < 3) {
+        showToast("कृपया कम से कम 3 अक्षरों/अंकों का PIN डालें", true);
+        return;
+      }
+      if (!enableUpi && !enableCod) {
+        showToast("कम से कम एक पेमेंट विकल्प (COD या UPI) चालू रखें!", true);
+        return;
+      }
+
+      storeConfig = {
+        ...storeConfig,
+        storeName: newName,
+        storeAddress: newAddr,
+        whatsappNumber: newWa,
+        upiId: newUpi || "7505656482@ybl",
+        upiName: newUpiName,
+        adminPin: newPin,
+        enableCod,
+        enableUpi
+      };
+      localStorage.setItem('kp_store_config', JSON.stringify(storeConfig));
+      document.getElementById('headerStoreName').textContent = newName;
+      showToast("दुकान, नया PIN व पेमेंट सेटिंग्स सेव हो गईं!");
+    }
+
+    function addNewProduct() {
+      if (!adminUnlocked) return;
+      const name = document.getElementById('newItemName').value.trim();
+      const weight = document.getElementById('newItemWeight').value.trim() || '1 पैक';
+      const mrp = Number(document.getElementById('newItemMrp').value);
+      const price = Number(document.getElementById('newItemPrice').value);
+      const category = document.getElementById('newItemCategory').value;
+      const icon = document.getElementById('newItemIcon').value.trim() || '📦';
+
+      if (!name || !price || price <= 0) {
+        showToast("सामान का नाम और सही रेट लिखें", true);
+        return;
+      }
+
+      products.unshift({
+        id: Date.now(),
+        name,
+        weight,
+        mrp: mrp >= price ? mrp : price,
+        price,
+        category,
+        icon
+      });
+
+      localStorage.setItem('kp_store_products', JSON.stringify(products));
+      document.getElementById('newItemName').value = '';
+      document.getElementById('newItemWeight').value = '';
+      document.getElementById('newItemMrp').value = '';
+      document.getElementById('newItemPrice').value = '';
+      renderAdminProducts();
+      renderCategories();
+      showToast(`"${name}" स्टोर में जुड़ गया!`);
+    }
+
+    function editProductDetails(id) {
+      if (!adminUnlocked) return;
+      const item = products.find(p => p.id === id);
+      if (!item) return;
+
+      const newName = prompt("सामान का नाम बदलें:", item.name);
+      if (newName === null) return;
+      if (newName.trim()) item.name = newName.trim();
+
+      const newPriceStr = prompt(`${item.name} का नया रेट (₹) लिखें:`, item.price);
+      if (newPriceStr === null) return;
+      const newPrice = Number(newPriceStr);
+      if (!newPrice || newPrice <= 0) {
+        showToast("सही रेट डालें", true);
+        return;
+      }
+      item.price = newPrice;
+      if (item.mrp < newPrice) item.mrp = newPrice;
+
+      localStorage.setItem('kp_store_products', JSON.stringify(products));
+      renderAdminProducts();
+      showToast("सामान का नाम व रेट अपडेट हो गया!");
+    }
+
+    function deleteProduct(id) {
+      if (!adminUnlocked) return;
+      products = products.filter(p => p.id !== id);
+      localStorage.setItem('kp_store_products', JSON.stringify(products));
+      renderAdminProducts();
+      renderCategories();
+      showToast("सामान हटा दिया गया");
+    }
+
+    function renderAdminProducts() {
+      const q = (document.getElementById('adminSearchInput')?.value || '').toLowerCase().trim();
+      const list = document.getElementById('adminProductList');
+      document.getElementById('adminTotalCount').textContent = products.length;
+
+      const filtered = products.filter(p => p.name.toLowerCase().includes(q));
+      list.innerHTML = filtered.map(p => `
+        <div class="py-2.5 flex items-center justify-between text-xs sm:text-sm gap-2">
+          <div>
+            <span>${p.icon} <strong>${p.name}</strong> (${p.weight || ''})</span>
+            <div class="text-xs text-slate-500">${p.category} • रेट: <strong>₹${p.price}</strong> (MRP: ₹${p.mrp || p.price})</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="editProductDetails(${p.id})" class="bg-emerald-50 text-emerald-700 text-xs font-bold px-2.5 py-1.5 rounded-lg">बदलें</button>
+            <button onclick="deleteProduct(${p.id})" class="bg-red-50 text-red-600 text-xs font-bold px-2.5 py-1.5 rounded-lg">हटाएं</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function exportUpdatedHtmlFile() {
+      if (!adminUnlocked) return;
+      const docHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      const updatedConfigStr = JSON.stringify(storeConfig, null, 2);
+      const updatedProductsStr = JSON.stringify(products, null, 2);
+
+      const finalCode = docHtml
+        .replace(/const DEFAULT_CONFIG = \{[\s\S]*?\};/, `const DEFAULT_CONFIG = ${updatedConfigStr};`)
+        .replace(/const DEFAULT_PRODUCTS = \[[\s\S]*?\];/, `const DEFAULT_PRODUCTS = ${updatedProductsStr};`);
+
+      const blob = new Blob([finalCode], { type: 'text/html;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'index.html';
+      a.click();
+      showToast("अपडेटेड index.html डाउनलोड हो गई!");
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
